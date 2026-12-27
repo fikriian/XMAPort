@@ -54,6 +54,20 @@ jobs:
           .\tools\7z.exe a -t7z -mx=5 -v1900m workspace\super-${{ inputs.device }}.7z workspace\packed\super.img
           if ($LASTEXITCODE -ne 0) { Write-Error "7z failed (exit $LASTEXITCODE)"; exit 1 }
 
+      - name: Copy patched vbmeta
+        shell: pwsh
+        run: |
+          # XMAPort copies and patches vbmeta*.img (AVB disabled) to workspace\packed,
+          # along with super.img -- it also needs to be uploaded, otherwise flashing only super.img will fail
+          # with stock vbmeta
+          $vb = Get-ChildItem "workspace\packed\vbmeta*.img" -ErrorAction SilentlyContinue
+          if (-not $vb) {
+            Write-Warning "vbmeta*.img is not found in workspace\packed -- review port.log"
+          } else {
+            Copy-Item $vb.FullName -Destination "workspace\" -Force
+            Write-Host "vbmeta copied: $($vb.Name -join ', ')"
+          }
+
       - name: Upload to Release
         shell: pwsh
         env:
@@ -67,8 +81,9 @@ jobs:
 
           $volFiles = @(Get-ChildItem "workspace\super-${{ inputs.device }}.7z.*" | ForEach-Object { $_.FullName })
           if (-not $volFiles) { Write-Error "no split volumes found"; exit 1 }
+          $vbFiles = @(Get-ChildItem "workspace\vbmeta*.img" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
           $logFiles = @(Get-ChildItem "workspace\*.log" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-          $allFiles = $volFiles + $logFiles
+          $allFiles = $volFiles + $vbFiles + $logFiles
 
           $romInfo = @("ROM Info:")
           if (Test-Path workspace\rom_info.txt) {
